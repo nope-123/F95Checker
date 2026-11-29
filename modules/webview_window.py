@@ -146,6 +146,11 @@ class WebTab:
         # forum "copy link" buttons and pasting into the editor do nothing
         settings.setAttribute(WebAttribute.JavascriptCanAccessClipboard, True)
         settings.setAttribute(WebAttribute.JavascriptCanPaste, True)
+        # Qt turns the touch events API on whenever any touchscreen is attached, mouse
+        # or not, and pages read 'ontouchstart' as "no hover here": GitHub's hovercards
+        # never open. Touch still works, as pointer events. getattr: older Qt lacks it
+        if (touch_api := getattr(WebAttribute, "TouchEventsApiEnabled", None)) is not None:
+            settings.setAttribute(touch_api, False)
 
         self.page.setBackgroundColor(window.background_color)
         self.view.loadStarted.connect(self.load_started)
