@@ -832,7 +832,7 @@ def open_search_popup(query: str):
                 imgui.pop_disabled()
             if clicked:
                 async_thread.run(callbacks.add_games(result))
-    async def _f95zone_run_search(do_login):
+    async def _f95zone_run_search(do_login=False):
         nonlocal results, ran_query, real_query, ran_category, ran_search
         results = None
         ran_query = query
