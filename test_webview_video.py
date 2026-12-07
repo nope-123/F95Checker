@@ -74,8 +74,8 @@ VP9_WEBM = base64.b64decode(
 )
 
 
-def page(body: str, frame: str = ""):
-    """A page holding body, and /frame holding frame for it to embed, with {at}
+def page(body: str, frame: str = "", frame_at: str = "/frame"):
+    """A page holding body, and frame_at holding frame for it to embed, with {at}
     standing for where the videos are. Not f95zone: this is for any site"""
     routes = {
         "/v/a.mp4": (200, {"Content-Type": "video/mp4"}, H264_MP4),
@@ -84,7 +84,7 @@ def page(body: str, frame: str = ""):
     }
     port = serve(routes)  # reads the dict per request, so the pages can go in after
     at = f"http://127.0.0.1:{port}/v/"
-    for path, html in (("/page", body), ("/frame", frame)):
+    for path, html in (("/page", body), (frame_at, frame)):
         routes[path] = (200, {"Content-Type": "text/html"}, f"<html><body>{html}</body></html>".replace("{at}", at).encode())
     app = QtWidgets.QApplication(sys.argv)
     isolate_settings()
@@ -150,10 +150,34 @@ def test_the_link_opens_the_video_in_the_incognito_browser():
     assert len(launched) == 1, f"a plain link launched the browser: {launched}"
 
 
+def test_a_vimeo_embed_becomes_a_link_to_vimeo_com():
+    """Vimeo sends only H.264, through MediaSource, so its player never plays and never
+    fails the way the swap above catches. Its whole frame becomes the link instead, to
+    the video's page on vimeo.com, unlisted key and all. 127.0.0.1 stands in for
+    player.vimeo.com, and the click is turned away before it loads: nothing goes out"""
+    launched = []
+    webview_window.subprocess.Popen = lambda args, **_: launched.append(args)
+    webview_window.VIDEO_FALLBACK = webview_window.VIDEO_FALLBACK.replace("player.vimeo.com", "127.0.0.1")
+    app, window, tab, at = page(
+        "<iframe src='/video/123?h=abc'></iframe>",
+        frame="<div>Player error</div>",
+        frame_at="/video/123?h=abc",
+    )
+    window.video_browser = ["browser.exe", "--incognito"]
+    body = "document.querySelector('iframe').contentDocument.body"
+    assert until(lambda: js(tab, f"{body}.querySelector('a') && {body}.children.length === 1")), \
+        f"the player was not swapped for a link: {js(tab, f'{body}.innerHTML')!r}"
+    assert js(tab, "!document.body.querySelector(':scope > a')"), "the embedding page itself was swapped"
+    js(tab, f"{body}.querySelector('a').click(); true")
+    assert until(lambda: launched), "no browser launched"
+    assert launched == [["browser.exe", "--incognito", "https://vimeo.com/123/abc"]], launched
+
+
 if __name__ == "__main__":
     tests = {
         "swap": test_a_video_this_browser_cannot_play_becomes_a_link,
         "open": test_the_link_opens_the_video_in_the_incognito_browser,
+        "vimeo": test_a_vimeo_embed_becomes_a_link_to_vimeo_com,
     }
     # One QApplication per process, so each case runs as its own subprocess
     if len(sys.argv) > 1:

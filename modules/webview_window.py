@@ -773,16 +773,30 @@ class TabSidebar(QtWidgets.QWidget):
 # cannot launch that browser with links of its own
 VIDEO_TOKEN = secrets.token_hex(16)
 VIDEO_FALLBACK = """
+const link = href => Object.assign(document.createElement('a'), {
+    href: href.split('#')[0] + '#VIDEO_TOKEN',
+    textContent: "▶ Can't play this video here. Open it in your browser",
+});
 document.addEventListener('error', e => {
     const video = e.target.closest?.('video'), src = e.target.src || '';
     // A data: or blob: video exists only inside the page, so there is no file to hand
     // a browser, and an earlier <source> failing only moves the player on to the next
     if (!video || !src.startsWith('http') || e.target.matches('source:not(:last-of-type)')) return;
-    const a = document.createElement('a');
-    a.href = src.split('#')[0] + '#VIDEO_TOKEN';
-    a.textContent = "▶ Can't play this video here. Open it in your browser";
-    video.replaceWith(a);
+    video.replaceWith(link(src));
 }, true);
+// Vimeo sends only H.264 and AAC, through MediaSource: its video is a blob: that never
+// fires the error above, and its player just says "Player error". Its frame knows the
+// video though, and vimeo.com plays it in a real browser. vimeo.com rather than this
+// frame's own url, which differs only by the token: a same page #jump that Chromium
+// never asks navigation_requested about. h is the key to an unlisted video
+const vimeo = location.pathname.match(/^\\/video\\/(\\d+)/);
+if (location.hostname === 'player.vimeo.com' && vimeo && !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64001F"')) {
+    const h = new URLSearchParams(location.search).get('h');
+    document.addEventListener('DOMContentLoaded', () => {
+        document.body.style.cssText = 'display:grid;place-items:center;height:100vh;margin:0;background:#000';
+        document.body.replaceChildren(Object.assign(link(`https://vimeo.com/${vimeo[1]}${h ? '/' + h : ''}`), {style: 'color:#fff;font:16px sans-serif'}));
+    });
+}
 """.replace("VIDEO_TOKEN", VIDEO_TOKEN)
 
 
