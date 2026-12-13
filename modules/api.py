@@ -571,15 +571,17 @@ async def login():
             "cookies", f95_login_page,
             title="F95Checker: Login to F95zone",
             size=(500, 720),
-            use_f95_cookies=False,
+            use_f95_cookies=True,
             pipe=True,
         ) as pipe:
             while True:
                 (key, value) = await pipe.get_async()
-                new_cookies[key] = value
-                if "xf_user" in new_cookies:
+                # A stale xf_user already in new_cookies must not end the loop
+                if key == "xf_user" and value != new_cookies.get(key):
+                    new_cookies[key] = value
                     ret = True
                     break
+                new_cookies[key] = value
         await asyncio.shield(db.update_cookies(new_cookies))
         return ret
     except Exception:
@@ -1267,7 +1269,7 @@ async def check_notifs(standalone=True, retry=False):
             more=f"Response body:\n{str(res)[:10000]}\n\n{error.traceback()}",
         )
     globals.refresh_progress += 1
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "Notifications":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1663,7 +1665,7 @@ try {{
         f"{icons.check} Yes": update_callback_wrapper,
         f"{icons.cancel} No": None
     }
-    for popup in globals.popup_stack:
+    for popup in globals.popup_stack.copy():
         if popup.func is msgbox.msgbox and popup.args[0] == "F95Checker update":
             globals.popup_stack.remove(popup)
             globals.popup_stack_changed = True
@@ -1735,7 +1737,7 @@ async def refresh(*games: Game, full=False, notifs=True, force_archived=False, f
 
     with globals.popup_stack_lock:
         # Close previous instances of these single-instance popups
-        for popup in globals.popup_stack:
+        for popup in globals.popup_stack.copy():
             if popup.func in (
                 type(globals.gui).draw_updates_popup,
                 type(globals.gui).draw_api_errors_popup,
