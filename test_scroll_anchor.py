@@ -41,6 +41,8 @@ def new_gui(ids):
     gui.scroll_to_top = False
     gui.switched_display_mode = False
     gui.scroll_percent = 0.0
+    gui.add_box_text = ""
+    gui.pre_search_anchors = None
     return gui
 
 
@@ -134,6 +136,41 @@ def test_at_top_stays_at_top():
 def test_at_top_first_game_moves_down():
     moved, _, _, new_rows, new_scroll = move(0.0, 0, 250)
     assert new_scroll == 0.0 and moved not in new_rows, (moved, list(new_rows)[:3], new_scroll)
+
+
+def test_clearing_search_goes_back():
+    # Scrolled down, a search shrinks the list (the scroll clamps to it), clearing it returns there
+    ids = list(range(300))
+    gui = new_gui(ids)
+    settle(gui)
+    rows, _ = settle(gui, 1000.0)
+    gui.add_box_text = "x"
+    gui.show_games_ids = {None: ids[::50]}  # What calculate_ids() leaves for a search
+    settle(gui)
+    gui.add_box_text = ""
+    gui.show_games_ids = {None: ids}
+    new_rows, _ = settle(gui)
+    assert new_rows == rows, f"cleared search left the list at {list(new_rows)[:3]}, was {list(rows)[:3]}"
+
+
+def test_adding_from_search_goes_to_top():
+    # Enter adds the game and clears the box, add_games() asks for the top on that frame or a later one
+    for late in (False, True):
+        ids = list(range(300))
+        gui = new_gui(ids)
+        settle(gui)
+        settle(gui, 1000.0)
+        gui.add_box_text = "x"
+        gui.show_games_ids = {None: ids[::50]}
+        settle(gui)
+        gui.add_box_text = ""
+        gui.show_games_ids = {None: ids}
+        if late:
+            settle(gui)  # Back where it was before the search, then the add lands
+        gui.show_games_ids = {None: [-1, *ids]}
+        gui.scroll_to_top = True
+        new_rows, new_scroll = settle(gui)
+        assert new_scroll == 0.0 and list(new_rows)[0] == -1, (late, list(new_rows)[:3], new_scroll)
 
 
 if __name__ == "__main__" or "__file__" not in globals():

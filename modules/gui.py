@@ -358,6 +358,7 @@ class MainGUI():
         self.show_games_ids: dict[Tab, list[int]] = {}
         self.prev_sorted_ids: dict[int, int] = {}
         self.scroll_anchors: list[tuple[int, float]] = []
+        self.pre_search_anchors: list[tuple[int, float]] = None
         self.restore_anchor: tuple[int, float] = None
         self.reordered = False
         self.scroll_to_top = False
@@ -3709,8 +3710,15 @@ class MainGUI():
         # Scroll anchoring: when the ids got reordered, an item that was visible last frame
         # is put back under the cursor, instead of letting the list jump under the user
         anchors = self.scroll_anchors
+        # A search shrinks the list and clamps the scroll, clearing it goes back to the rows from before
+        if bool(self.add_box_text) == (self.pre_search_anchors is None):
+            if self.add_box_text:
+                self.pre_search_anchors = anchors
+            else:
+                anchors, self.pre_search_anchors = self.pre_search_anchors, None
+                self.reordered = True
         self.restore_anchor = None
-        if self.reordered and anchors:
+        if self.reordered and anchors and not self.scroll_to_top:
             # The first one still next to its old neighbor, one that moved itself (like a
             # rechecked game) would drag the view along to its new place
             ids = self.show_games_ids[self.current_tab]
