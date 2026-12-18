@@ -171,7 +171,6 @@ class WebTab:
             self.view.customContextMenuRequested.connect(self.context_menu)
 
     def new_window_requested(self, request):
-        from modules.blocklist import same_site
         if not self.window.tabs_enabled:
             # The one-shot windows must stay one page: a popup tab there would be
             # invisible and unclosable, and the login and redirect flows watch this
@@ -185,21 +184,10 @@ class WebTab:
         # Always background, never focus. Ad-gated download hosts fire a popup on the
         # same click that starts the download, so focusing it steals the page out from
         # under you. Ctrl/middle-clicked links were already background anyway
+        # The blocklist above is the only popup filter. No probing, unlike redirects: a
+        # popup that rendered a page used to be closed as an ad, and that also closed
+        # sign-in windows, confirmation pages and plain target=_blank links
         tab = self.window.new_tab(background=True, opener=self)
-        # Same deal as a redirect that leaves the site: a tab you never asked for earns
-        # its place by handing over a file, and an ad popup that only renders a page
-        # does not get to sit there. A ctrl or middle click is you asking for the tab by
-        # name, and arrives as a background tab request rather than a page's own window
-        # A popup that stays on the site you are on is that site's own flow, not an ad:
-        # ads live on somebody else's domain, that is what makes them ads. Google Drive
-        # opens its "can't scan this file for viruses, download anyway?" page this way,
-        # and probing closed it before anyone could click the button
-        from PyQt6 import QtWebEngineCore
-        tab.probe = (
-            request.destination() is not QtWebEngineCore.QWebEngineNewWindowRequest.DestinationType.InNewBackgroundTab
-            and "f95zone.to" not in self.view.url().host()
-            and not same_site(request.requestedUrl().host(), self.view.url().host())
-        )
         # Loaded, not handed over with request.openIn(). That keeps the opener, and with it
         # the opener's page process, and Qt 6.7.3 crashes that process for it -- blanking
         # the opener and every tab it opened at once. Costs window.opener: a page that

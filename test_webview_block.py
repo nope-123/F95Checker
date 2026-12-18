@@ -202,32 +202,24 @@ def test_f95zone_download_page_is_clicked_through():
     assert urls == [f"http://127.0.0.1:{port}/file"], f"the download page was not clicked through: {urls}"
 
 
-def test_popup_ad_does_not_keep_its_tab():
-    """An ad gated download host fires a popup on the same click that starts the
-    download. One that hands over a file keeps its tab until the download handler
-    closes it; one that only renders an ad does not get to sit there."""
+def test_cross_site_popup_keeps_its_tab():
+    """Only the blocklist stops a popup. One to another site that renders a page, a
+    sign-in window or a target=_blank link, stays open instead of being closed as an ad."""
     port = serve({
         "/page": (200, {"Content-Type": "text/html"}, (
             b"<html><body>page<script>setTimeout(function(){"
-            b"window.open('http://127.0.0.1:'+location.port+'/ad');"
+            b"window.open('http://127.0.0.1:'+location.port+'/other');"
             b"}, 300)</script></body></html>")),
-        "/ad": (200, {"Content-Type": "text/html"}, b"<html><body>ad</body></html>"),
+        "/other": (200, {"Content-Type": "text/html"}, b"<html><body>other site</body></html>"),
     })
     app, window = browser()
     window.new_tab(f"http://localhost:{port}/page")
 
-    # Counted rather than sampled: the tab is meant to be gone by the end, so without
-    # this the case would pass just as happily if the popup had never opened at all
-    opened = []
-    real_new_tab = window.new_tab
-    def spy(*args, **kwargs):
-        opened.append(tab := real_new_tab(*args, **kwargs))
-        return tab
-    window.new_tab = spy
-
     urls = tabs_after(app, window, 6000)
-    assert len(opened) == 1, f"the popup never opened, so this proves nothing: {opened}"
-    assert urls == [f"http://localhost:{port}/page"], f"a popup ad kept its tab: {urls}"
+    assert urls == [
+        f"http://localhost:{port}/page",
+        f"http://127.0.0.1:{port}/other",
+    ], f"the cross-site popup was closed: {urls}"
 
 
 def test_popup_tabs_get_a_page_of_their_own():
@@ -395,7 +387,7 @@ if __name__ == "__main__":
         "typed": test_typed_address_keeps_its_redirects,
         "masked": test_masked_f95zone_link_stays_in_the_tab,
         "dl": test_f95zone_download_page_is_clicked_through,
-        "popup": test_popup_ad_does_not_keep_its_tab,
+        "popup": test_cross_site_popup_keeps_its_tab,
         "popuppage": test_popup_tabs_get_a_page_of_their_own,
         "popupattachment": test_f95zone_attachment_popup_is_downloaded_not_rendered,
         "confirm": test_same_site_popup_keeps_its_confirmation_page,
