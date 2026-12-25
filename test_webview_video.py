@@ -73,6 +73,9 @@ VP9_WEBM = base64.b64decode(
     "k4EAZACGAECSnABQAAADIAAAQkAcU7trkbuPs4EAt4r3gQHxggG18IED"
 )
 
+# One black pixel. Chromium goes by the bytes, so it will do for a .webp too
+PIXEL_GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
 
 def page(body: str, frame: str = "", frame_at: str = "/frame"):
     """A page holding body, and frame_at holding frame for it to embed, with {at}
@@ -81,6 +84,9 @@ def page(body: str, frame: str = "", frame_at: str = "/frame"):
         "/v/a.mp4": (200, {"Content-Type": "video/mp4"}, H264_MP4),
         "/v/c.mp4": (200, {"Content-Type": "video/mp4"}, H264_MP4),
         "/v/b.webm": (200, {"Content-Type": "video/webm"}, VP9_WEBM),
+        "/v/giphy.mp4?cid=1": (200, {"Content-Type": "video/mp4"}, H264_MP4),
+        "/v/giphy.webp?cid=1": (200, {"Content-Type": "image/webp"}, PIXEL_GIF),
+        "/v/gone/giphy.mp4": (200, {"Content-Type": "video/mp4"}, H264_MP4),
     }
     port = serve(routes)  # reads the dict per request, so the pages can go in after
     at = f"http://127.0.0.1:{port}/v/"
@@ -173,11 +179,30 @@ def test_a_vimeo_embed_becomes_a_link_to_vimeo_com():
     assert launched == [["browser.exe", "--incognito", "https://vimeo.com/123/abc"]], launched
 
 
+def test_a_giphy_embed_plays_its_webp_instead():
+    """Giphy's embed slides a menu over the whole frame on hover, so a link in there can
+    never be clicked. It serves each GIF as a .webp next to the .mp4, which plays here:
+    that takes the player's place, and its size. One with no .webp still gets the link,
+    and so does an .mp4 from anywhere else. 127.0.0.1 stands in for media.giphy.com"""
+    webview_window.VIDEO_FALLBACK = webview_window.VIDEO_FALLBACK.replace(".giphy.com", "127.0.0.1")
+    app, window, tab, at = page(
+        "<div id='gif'><video class='h-full' src='{at}giphy.mp4?cid=1'></video></div>"
+        "<div id='gone'><video src='{at}gone/giphy.mp4'></video></div>"
+        "<div id='other'><video src='{at}a.mp4'></video></div>"
+    )
+    html = lambda: js(tab, "document.body.innerHTML")
+    assert until(lambda: js(tab, "document.querySelector('#gif > img')?.naturalWidth") == 1), f"no image playing: {html()!r}"
+    assert js(tab, "document.querySelector('#gif > img').className") == "h-full", html()
+    assert until(lambda: js(tab, "!!document.querySelector('#gone > a') && !!document.querySelector('#other > a')")), \
+        f"no link where there is no image: {html()!r}"
+
+
 if __name__ == "__main__":
     tests = {
         "swap": test_a_video_this_browser_cannot_play_becomes_a_link,
         "open": test_the_link_opens_the_video_in_the_incognito_browser,
         "vimeo": test_a_vimeo_embed_becomes_a_link_to_vimeo_com,
+        "giphy": test_a_giphy_embed_plays_its_webp_instead,
     }
     # One QApplication per process, so each case runs as its own subprocess
     if len(sys.argv) > 1:

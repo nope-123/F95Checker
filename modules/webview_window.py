@@ -770,6 +770,17 @@ document.addEventListener('error', e => {
     // A data: or blob: video exists only inside the page, so there is no file to hand
     // a browser, and an earlier <source> failing only moves the player on to the next
     if (!video || !src.startsWith('http') || e.target.matches('source:not(:last-of-type)')) return;
+    // Giphy's embed slides a menu over its frame on hover, so a link in there can never be
+    // clicked. It keeps every GIF as a .webp next to the .mp4 though, and that plays here
+    if (new URL(src).hostname.endsWith('.giphy.com') && src.includes('/giphy.mp4')) {
+        const gif = Object.assign(new Image(), {
+            className: video.className,
+            onerror: () => gif.replaceWith(link(src)),
+            src: src.replace('/giphy.mp4', '/giphy.webp'),
+        });
+        video.replaceWith(gif);
+        return;
+    }
     video.replaceWith(link(src));
 }, true);
 // Vimeo sends only H.264 and AAC, through MediaSource: its video is a blob: that never
