@@ -3579,10 +3579,13 @@ class MainGUI():
                     filtering = True
                 else:
                     search = self.add_box_text.lower()
-                    query: SearchLogic = utils.parse_search(search)
                     base_ids = set(base_ids)
                     start_count = len(base_ids)
-                    base_ids = utils.parse_query(query, base_ids)
+                    try:
+                        query: SearchLogic = utils.parse_search(search)
+                        base_ids = utils.parse_query(query, base_ids)
+                    except Exception:
+                        pass  # Malformed or half typed query, don't filter by it
                     filtering = len(base_ids) < start_count
             self.filtering = filtering
             # Finally consume the iterators (was lazy up until now)

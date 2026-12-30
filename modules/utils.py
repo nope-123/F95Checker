@@ -480,7 +480,7 @@ def parse_query(head: SearchLogic, base_ids: set[int]) -> set[int]:
             if enum_matches:
                 node.token = enum_matches
     def regexp(token: str) -> str:
-        regex = ".*"
+        regex = "(?s).*"
         for part in token.split("*"):
             regex += re.escape(part) + ".*"
         return regex
